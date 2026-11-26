@@ -1,0 +1,11 @@
+Model Information:
+* title:	Data Center Server Rack
+* source:	https://sketchfab.com/3d-models/data-center-server-rack-01b49d9d1f694ba5b41e4b2b0e10d16e
+* author:	EntropyNine (https://sketchfab.com/entropy9ine)
+
+Model License:
+* license type:	CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+* requirements:	Author must be credited. Commercial use is allowed.
+
+If you use this 3D model in your project be sure to copy paste this credit wherever you share it:
+This work is based on "Data Center Server Rack" (https://sketchfab.com/3d-models/data-center-server-rack-01b49d9d1f694ba5b41e4b2b0e10d16e) by EntropyNine (https://sketchfab.com/entropy9ine) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
