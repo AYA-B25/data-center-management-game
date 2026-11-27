@@ -158,6 +158,7 @@ function fresh() {
     autoFwCd: 0,
     shake: 0,
     rr: 0,
+    bfRate: 0,
     nextId: 1,
     serverCount: 0,
     syncAcc: 0,
@@ -352,6 +353,14 @@ export function spawnPacket(type, opts = {}) {
   })
 }
 
+// Requêtes par seconde que les serveurs en ligne peuvent absorber
+// (chaque requête ajoute 10 % de charge, un serveur en retire 16 + 10 × niveau par seconde)
+function capacity() {
+  return G.servers
+    .filter((s) => s.status === 'ok')
+    .reduce((a, s) => a + (16 + s.level * 10) / 10, 0)
+}
+
 function waveConfig() {
   const w = G.wave
   let rate = 1.3 + w * 0.45
@@ -361,7 +370,9 @@ function waveConfig() {
     rate *= 1.15 // DDoS plus lent : le joueur doit pouvoir cliquer
     virus = 0.45
   } else if (G.event === 'BLACK_FRIDAY') {
-    rate *= 1.9
+    // Le trafic dépasse la capacité qu'avait le joueur au début de la vague :
+    // il doit ajouter un serveur, améliorer ou installer le load balancer.
+    rate = Math.max(rate * 1.9, G.bfRate)
     virus = 0.04
     gold = 0.09
   }
@@ -476,6 +487,7 @@ function nextWave() {
     showBanner('Attaque DDoS', '', 'danger')
   } else if (G.wave % 4 === 0) {
     G.event = 'BLACK_FRIDAY'
+    G.bfRate = capacity() * 1.4
     showBanner('Black Friday', '', 'gold')
   } else {
     G.event = 'NORMAL'
@@ -1020,7 +1032,20 @@ export function coachUpdate(G, dt) {
 
 export function coachEvent(G, name, data) {
   if (!C.active) return
-  if (name === 'wave' && G.event === 'DDOS') {
+  if (name === 'wave') {
+    // nouvelle vague : on retire l'ancien conseil
+    C.showTime = 0
+    C.gap = 0
+    C.tip = null
+    useGame.setState({ coachTip: null })
+  }
+  if (name === 'wave' && G.event === 'BLACK_FRIDAY') {
+    // Black Friday : montrer tout de suite comment augmenter la capacité
+    scalingTip()
+    if (!C.tip && !G.upgrades.smartLB && G.money >= priceOf('smartLB')) {
+      show({ id: 'bf-lb', target: 'shop-smartLB', text: 'Répartis le trafic', tag: 'Black Friday' }, { cooldown: 999, max: 1 })
+    }
+  } else if (name === 'wave' && G.event === 'DDOS') {
     show({ id: 'ddos', target: 'pulse', text: 'Pare-feu !', tag: 'DDoS' }, { cooldown: 999, max: 2, force: true })
   } else if (name === 'crash') {
     show({ id: 'crash', target: 'reboot', serverId: data.id, text: 'Redémarre', tag: 'Panne' }, { cooldown: 60, max: 2, force: true })

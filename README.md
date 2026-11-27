@@ -11,4 +11,3 @@ npm run dev
 ```
 
 - Guide utilisateur complet : [GUIDE_UTILISATEUR.md](GUIDE_UTILISATEUR.md) (aussi disponible dans le jeu, bouton ❓ ou touche H)
-- Architecture du code : [CLAUDE.md](CLAUDE.md)

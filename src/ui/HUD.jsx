@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { useGame } from '../game/store'
 import {
   SHOP, WAVE_LEN, PULSE_CD, COOL_CD, MAX_LEVEL, upgradeCost,
-  buy, pulse, coolServer, toggleMaintenance, upgradeServer, rebootClick,
+  buy, pulse, coolServer, upgradeServer, rebootClick,
   togglePause, openGuide, TUTORIAL, dismissTip, toggleGuide,
 } from '../game/engine'
 import { Icon } from './Icons'
@@ -123,7 +123,6 @@ function ServerPanel({ snap }) {
   const tempColor = s.temp < 60 ? '#4fb3d9' : s.temp < 80 ? 'var(--yellow)' : 'var(--red)'
   const [statusText, statusClass] =
     s.status === 'down' ? ['Hors service', 'red']
-      : s.maintenance ? ['Maintenance', 'blue']
         : s.temp > 80 ? ['Surchauffe', 'yellow']
           : ['En ligne', 'green']
   return (
@@ -155,9 +154,6 @@ function ServerPanel({ snap }) {
               <Icon name="snow" /> Refroidir <kbd>C</kbd>
               {s.coolCd > 0 && <span className="cd" style={{ width: `${(s.coolCd / COOL_CD) * 100}%` }} />}
             </button>
-            <button className="btn maint" onClick={blurAfter(() => toggleMaintenance(s.id))}>
-              <Icon name={s.maintenance ? 'play' : 'wrench'} /> {s.maintenance ? 'Remettre en ligne' : 'Maintenance'} <kbd>M</kbd>
-            </button>
             <button
               data-guide="upgrade"
               className="btn gold"
@@ -177,7 +173,12 @@ function PulseButton({ snap }) {
   const ready = snap.pulseCd <= 0
   return (
     <button data-guide="pulse" className={`pulse ${ready ? 'ready' : ''}`} onClick={blurAfter(pulse)} disabled={!ready}>
-      <Icon name="shield" size={18} /> Pare-feu {ready ? 'prêt' : `${Math.ceil(snap.pulseCd)} s`} <kbd>ESPACE</kbd>
+      <span className="pulse-icon"><Icon name="shield" size={20} /></span>
+      <span className="pulse-txt">
+        <b>Pare-feu</b>
+        <small>{ready ? 'Prêt : détruit tous les virus' : `Recharge… ${Math.ceil(snap.pulseCd)} s`}</small>
+      </span>
+      <kbd>ESPACE</kbd>
       {!ready && <span className="cd" style={{ width: `${(snap.pulseCd / PULSE_CD) * 100}%` }} />}
     </button>
   )
@@ -329,9 +330,12 @@ export function HUD() {
           <Icon name="help" size={18} />
         </button>
       </div>
-      <Shop snap={snap} />
+      {/* Colonne de droite : pare-feu en premier (bien visible), puis la boutique */}
+      <div className="right-col">
+        <PulseButton snap={snap} />
+        <Shop snap={snap} />
+      </div>
       <ServerPanel snap={snap} />
-      <PulseButton snap={snap} />
       <GuidePointer />
       {phase === 'playing' && <CoachIntro />}
       {paused && !showGuide && (

@@ -82,6 +82,9 @@ kbd { font-family: var(--mono); font-size: 10px; padding: 1px 5px; border-radius
 /* Boutique */
 /* Boutique : liste façon catalogue, pastille de couleur par article */
 .shop { right: 12px; top: 64px; width: 280px; padding: 0; overflow: hidden; }
+/* Colonne de droite : pare-feu + boutique */
+.right-col { position: absolute; z-index: 20; right: 12px; top: 64px; width: 280px; display: flex; flex-direction: column; gap: 8px; }
+.right-col .shop { position: static; width: 100%; }
 .panel-title { display: flex; justify-content: space-between; align-items: center; padding: 10px 14px; border-bottom: 1px solid var(--line); font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .08em; }
 .panel-title .num { font-size: 11px; text-transform: none; letter-spacing: 0; font-weight: 500; }
 .shop-sep { padding: 8px 14px 4px; font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: .1em; color: var(--muted); }
@@ -98,7 +101,7 @@ kbd { font-family: var(--mono); font-size: 10px; padding: 1px 5px; border-radius
 .shop-item.owned .tile { color: var(--green); background: rgba(59,178,115,.14); border-color: rgba(59,178,115,.35); }
 
 /* Panneau serveur */
-.server { left: 12px; bottom: 12px; width: 290px; }
+.server { left: 12px; top: 64px; width: 290px; }
 .server.hint { display: flex; align-items: center; gap: 12px; color: var(--muted); font-size: 13px; }
 .server.hint small { display: block; font-size: 11px; opacity: .8; }
 .server .server-head h3 { display: flex; align-items: center; gap: 7px; }
@@ -138,8 +141,14 @@ kbd { font-family: var(--mono); font-size: 10px; padding: 1px 5px; border-radius
 .btn.danger { background: var(--red); border-color: var(--red); color: #fff; width: 100%; margin-bottom: 6px; }
 .cd { position: absolute; left: 0; bottom: 0; height: 3px; background: #7cc4ff; }
 
-.pulse { position: absolute; z-index: 20; bottom: 14px; left: 50%; transform: translateX(-50%); overflow: hidden; display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 700; padding: 12px 24px; border-radius: 10px; background: var(--panel); border: 2px solid var(--line); color: var(--muted); box-shadow: var(--shadow); }
+.pulse { position: relative; overflow: hidden; display: flex; align-items: center; gap: 11px; width: 100%; text-align: left; padding: 11px 14px; border-radius: 10px; background: var(--panel); border: 2px solid var(--line); color: var(--muted); box-shadow: var(--shadow); }
+.pulse .pulse-icon { display: grid; place-items: center; width: 38px; height: 38px; border-radius: 8px; flex-shrink: 0; background: #1a1f27; border: 1px solid var(--line); }
+.pulse .pulse-txt { flex: 1; min-width: 0; }
+.pulse .pulse-txt b { display: block; font-size: 15px; font-weight: 700; }
+.pulse .pulse-txt small { display: block; font-size: 11px; margin-top: 1px; }
 .pulse.ready { border-color: var(--red); color: var(--text); background: #3a2024; }
+.pulse.ready .pulse-icon { color: #fff; background: var(--red); border-color: var(--red); }
+.pulse.ready small { color: #f3b4b4; }
 .pulse.ready:hover { background: #4a2328; }
 .pulse .cd { background: var(--red); height: 4px; }
 
@@ -158,7 +167,7 @@ kbd { font-family: var(--mono); font-size: 10px; padding: 1px 5px; border-radius
 }
 
 /* Tutoriel */
-.tutorial { left: 12px; top: 80px; width: 330px; border-left: 4px solid var(--yellow); animation: slideIn .3s ease-out; }
+.tutorial { left: 12px; bottom: 12px; width: 330px; border-left: 4px solid var(--yellow); animation: slideIn .3s ease-out; }
 .tutorial h3 { color: var(--text); text-transform: none; letter-spacing: 0; font-size: 16px; }
 .tutorial p { font-size: 13.5px; line-height: 1.5; margin: 0 0 10px; color: #cfd6df; }
 .waiting { color: var(--yellow); font-size: 13px; font-weight: 600; }
@@ -228,10 +237,11 @@ kbd { font-family: var(--mono); font-size: 10px; padding: 1px 5px; border-radius
   .topbar { left: 12px; transform: none; flex-wrap: wrap; right: 120px; }
   .stat { min-width: 0; padding: 4px 8px; }
   .stat.rep, .stat.wave { min-width: 120px; }
-  .shop { width: 210px; top: auto; bottom: 80px; max-height: 45vh; overflow: auto; }
+  .right-col { width: 210px; top: auto; bottom: 12px; }
+  .right-col .shop { max-height: 40vh; overflow: auto; }
   .shop-item small { display: none; }
-  .server { width: 230px; bottom: 80px; }
-  .tutorial { width: calc(100% - 24px); top: auto; bottom: 150px; }
+  .server { width: 230px; top: 110px; }
+  .tutorial { width: calc(100% - 248px); bottom: 12px; }
   .banner h2 { font-size: 20px; white-space: normal; }
   .stats-grid { grid-template-columns: repeat(2, 1fr); }
   .menu .menu-card { margin: 0 auto; }
@@ -287,6 +297,7 @@ kbd { font-family: var(--mono); font-size: 10px; padding: 1px 5px; border-radius
 /* Pare-feu montré par le guidage : plus gros et rouge, impossible à rater */
 .pulse.guide-glow { animation: guideGlowFw .8s ease-in-out infinite !important; border-color: var(--red) !important; color: #fff !important; background: #4a2328 !important; }
 @keyframes guideGlowFw {
-  0%, 100% { box-shadow: 0 0 0 0 rgba(224, 72, 72, .7), 0 0 16px rgba(224, 72, 72, .4); scale: 1.12; }
-  50% { box-shadow: 0 0 0 10px rgba(224, 72, 72, 0), 0 0 30px rgba(224, 72, 72, .6); scale: 1.2; }
+  0%, 100% { box-shadow: 0 0 0 0 rgba(224, 72, 72, .7), 0 0 16px rgba(224, 72, 72, .4); scale: 1.02; }
+  50% { box-shadow: 0 0 0 10px rgba(224, 72, 72, 0), 0 0 30px rgba(224, 72, 72, .6); scale: 1.06; }
 }
+.rank-chip { font-family: var(--mono); font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .08em; color: #1b1206; background: var(--brand); padding: 3px 8px; border-radius: 5px; white-space: nowrap; }

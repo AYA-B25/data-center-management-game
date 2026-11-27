@@ -33,9 +33,8 @@ Elle remonte doucement toute seule. Toutes les 25 s, une nouvelle **vague** arri
 | Sélectionner un serveur | Clic sur le rack, ou touches `1` à `8` |
 | Détruire un virus / ramasser un bonus | Clic dessus |
 | Acheter un serveur à un emplacement | Clic sur un emplacement vert « + » |
-| Impulsion du pare-feu (détruit tous les virus) | `ESPACE` (recharge : 12 s) |
+| Impulsion du pare-feu (détruit tous les virus) | `ESPACE` ou bouton Pare-feu en haut à droite (recharge : 12 s) |
 | Refroidir le serveur sélectionné | `C` (recharge : 4 s) |
-| Maintenance on/off | `M` |
 | Améliorer le serveur | `U` |
 | Redémarrer un serveur HS | `R` ou clic sur le rack (4 fois) |
 | Pause | `P` |
@@ -53,7 +52,6 @@ Elle remonte doucement toute seule. Toutes les 25 s, une nouvelle **vague** arri
 | LEDs vertes → orange → rouges | Charge du serveur |
 | Barre du haut / du bas au-dessus d'un rack | Charge / température |
 | Fumée + tremblement | Surchauffe, le serveur va bientôt planter |
-| Rack bleu | En maintenance |
 
 ## 5. Boutique
 
@@ -69,10 +67,21 @@ Elle remonte doucement toute seule. Toutes les 25 s, une nouvelle **vague** arri
 ## 6. Événements
 
 - **Attaque DDoS** (toutes les 3 vagues) : énormément de virus, garde ton impulsion de pare-feu !
-- **Black Friday** (toutes les 4 vagues) : trafic ×2 et beaucoup de pièces dorées.
+- **Black Friday** (toutes les 4 vagues) : le trafic dépasse d'environ 30 % la capacité de tes serveurs. Il faut ajouter un serveur, améliorer tes serveurs ou installer le load balancer intelligent. Beaucoup de pièces dorées.
 - **Combo** : toutes les 25 requêtes servies sans perte, le multiplicateur de score augmente (jusqu'à ×3).
 
-## 7. Objets 3D
+## 7. Grades
+
+À la fin de la partie, ton score te donne un grade :
+
+| Niveau | Grade | Score |
+|---|---|---|
+| 1 | Développeur junior | 0 – 1500 |
+| 2 | Admin Sys | 1500 – 4000 |
+| 3 | Ingénieur SRE | 4000 – 8000 |
+| 4 | Architecte Cloud | plus de 8000 |
+
+## 8. Objets 3D
 
 - **Importés (glTF, Sketchfab et Poly Pizza) :** rack serveur 42U avec porte vitrée, climatiseurs, bureau, chaise, ordinateur, extincteurs, alarme incendie.
 - **Construits en code avec three.js :** load balancer (switch 24 ports avec LEDs), portique pare-feu et rideau laser,
@@ -81,7 +90,7 @@ Elle remonte doucement toute seule. Toutes les 25 s, une nouvelle **vague** arri
 - **Animations sur les modèles importés :** le rack tombe et rebondit à l'achat, rougeoie quand il chauffe, s'assombrit
   en panne, et quand on sélectionne le rack sa porte vitrée s'ouvre puis un serveur sort comme un tiroir.
 
-## 8. Crédits des modèles
+## 9. Crédits des modèles
 
 | Modèle | Auteur | Licence |
 |---|---|---|
@@ -94,9 +103,9 @@ Elle remonte doucement toute seule. Toutes les 25 s, une nouvelle **vague** arri
 | [Fire Extinguisher](https://poly.pizza/m/71rR7PaeXNN) | Jarlan Perez | CC-BY |
 | [Fire alarm](https://poly.pizza/m/8C_V3PSD5sw) | Poly by Google | CC-BY |
 
-## 9. Astuces
+## 10. Astuces
 
 1. Fais le **tutoriel** la première fois (bouton sur le menu).
 2. Le load balancer intelligent est souvent le meilleur premier achat.
-3. Un serveur à 80 °C ? Refroidis-le, ou mets-le en maintenance quelques secondes.
+3. Un serveur à 80 °C ? Refroidis-le (touche `C`).
 4. Garde l'impulsion du pare-feu pour les vagues DDoS.

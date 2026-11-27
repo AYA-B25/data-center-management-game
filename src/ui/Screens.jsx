@@ -21,7 +21,6 @@ export function Menu() {
           <button className="btn big primary" onClick={() => startGame(false)}><Icon name="play" /> Jouer</button>
           <button className="btn big" onClick={() => startGame(true)}><Icon name="cap" /> Tutoriel <small>(recommandé)</small></button>
           <button className="btn big" onClick={() => openGuide()}><Icon name="book" /> Guide du joueur</button>
-          <button className="btn" onClick={() => openGuide('Crédits')}><Icon name="list" /> Crédits des modèles 3D</button>
         </div>
         {best > 0 && <p className="best"><Icon name="trophy" /> Meilleur score : <b>{best}</b></p>}
         <div className="legend">
@@ -99,12 +98,20 @@ export function CoachIntro() {
   )
 }
 
+// Grades obtenus en fin de partie selon le score (affichés aussi dans le guide)
+export const RANKS = [
+  { level: 1, name: 'Développeur junior', min: 0 },
+  { level: 2, name: 'Admin Sys', min: 1500 },
+  { level: 3, name: 'Ingénieur SRE', min: 4000 },
+  { level: 4, name: 'Architecte Cloud', min: 8000 },
+]
+const rankFor = (score) => [...RANKS].reverse().find((r) => score > r.min) || RANKS[0]
+
 export function GameOver() {
   const snap = useGame((s) => s.snap)
   const best = useGame((s) => s.best)
   const newRecord = snap.score >= best && snap.score > 0
-  const rank =
-    snap.score > 8000 ? [4, 'Architecte Cloud'] : snap.score > 4000 ? [3, 'Ingénieur SRE'] : snap.score > 1500 ? [2, 'Admin Sys'] : [1, 'Développeur junior']
+  const rank = rankFor(snap.score)
   return (
     <div className="screen">
       <div className="menu-card gameover">
@@ -112,7 +119,7 @@ export function GameOver() {
         <p className="tagline">Ta réputation est tombée à zéro… les utilisateurs sont partis.</p>
         {newRecord && <div className="record">Nouveau record</div>}
         <div className="score-big">{snap.score}</div>
-        <div className="rank"><span>Niveau {rank[0]}</span>{rank[1]}</div>
+        <div className="rank"><span>Niveau {rank.level}</span>{rank.name}</div>
         <div className="stats-grid">
           <div><b>{snap.wave}</b><small>Vague atteinte</small></div>
           <div><b>{snap.stats.served}</b><small>Requêtes servies</small></div>
@@ -140,7 +147,7 @@ const TABS = {
           <tr><td><kbd>Clic</kbd> sur un emplacement +</td><td>Acheter un serveur à cet endroit</td></tr>
           <tr><td><kbd>ESPACE</kbd></td><td>Impulsion du pare-feu (détruit tous les virus)</td></tr>
           <tr><td><kbd>1</kbd>…<kbd>8</kbd></td><td>Sélectionner un serveur</td></tr>
-          <tr><td><kbd>C</kbd> / <kbd>M</kbd> / <kbd>U</kbd> / <kbd>R</kbd></td><td>Refroidir / Maintenance / Améliorer / Redémarrer</td></tr>
+          <tr><td><kbd>C</kbd> / <kbd>U</kbd> / <kbd>R</kbd></td><td>Refroidir / Améliorer / Redémarrer</td></tr>
           <tr><td><kbd>P</kbd></td><td>Pause</td></tr>
           <tr><td><kbd>H</kbd></td><td>Ouvrir / fermer ce guide</td></tr>
           <tr><td><kbd>Échap</kbd></td><td>Désélectionner</td></tr>
@@ -157,7 +164,6 @@ const TABS = {
       <li><b>LEDs vertes → orange → rouges</b> : charge du serveur.</li>
       <li><b>Barre du haut</b> au-dessus d'un rack = charge, <b>barre du bas</b> = température.</li>
       <li><b>Fumée + tremblement</b> : surchauffe, le serveur va planter à 100 °C !</li>
-      <li><b>Rack bleu</b> : en maintenance (ne reçoit plus de trafic, refroidit 2× plus vite).</li>
     </ul>
   ),
   'Concepts serveurs': (
@@ -170,19 +176,20 @@ const TABS = {
       <li><b>DDoS</b> : attaque qui inonde un service de requêtes pour le rendre indisponible.</li>
       <li><b>CDN / cache</b> : sert les contenus fréquents sans solliciter les serveurs.</li>
       <li><b>Uptime</b> : temps pendant lequel le service est disponible — ici ta réputation.</li>
-      <li><b>Maintenance</b> : retirer un serveur du pool (drain) pour le laisser récupérer.</li>
     </ul>
   ),
   Astuces: (
     <ul className="legend-list">
       <li>Garde l'impulsion du pare-feu pour les vagues DDoS (toutes les 3 vagues).</li>
       <li>Le Load balancer intelligent est souvent le meilleur premier achat.</li>
-      <li>Un serveur à 80 °C ? Refroidis-le <i>ou</i> mets-le en maintenance quelques secondes.</li>
+      <li>Un serveur à 80 °C ? Refroidis-le (touche C).</li>
+      <li>Black Friday : le trafic dépasse ta capacité. Ajoute un serveur, améliore-les ou installe le load balancer intelligent.</li>
       <li>Les paquets dorés valent 40 $ : pendant le Black Friday, ramasse-les tous !</li>
       <li>Toutes les 25 requêtes sans perte, ton multiplicateur de combo augmente (jusqu'à ×3).</li>
       <li>Un serveur HS se redémarre en 4 clics rapides.</li>
     </ul>
   ),
+  Grades: <Grades />,
   Crédits: <Credits />,
 }
 
@@ -196,6 +203,27 @@ const CREDITS = [
   ['Fire Extinguisher', 'Jarlan Perez', 'CC-BY', 'https://poly.pizza/m/71rR7PaeXNN'],
   ['Fire alarm', 'Poly by Google', 'CC-BY', 'https://poly.pizza/m/8C_V3PSD5sw'],
 ]
+
+function Grades() {
+  return (
+    <>
+      <p className="tagline">À la fin de la partie, ton score te donne un grade :</p>
+      <table>
+        <tbody>
+          {RANKS.map((r, i) => (
+            <tr key={r.level}>
+              <td><span className="rank-chip">Niveau {r.level}</span></td>
+              <td><b>{r.name}</b></td>
+              <td className="num muted">
+                {RANKS[i + 1] ? `${r.min} – ${RANKS[i + 1].min} pts` : `plus de ${r.min} pts`}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </>
+  )
+}
 
 function Credits() {
   return (
