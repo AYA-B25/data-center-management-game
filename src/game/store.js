@@ -47,4 +47,13 @@ export const useGame = create(() => ({
   paused: false,
   tutStep: 0,
   best: loadBest(),
+  coachTip: null, // flèche + phrase du guidage (première partie)
+  coachIntro: false, // écran d'accueil du premier jeu
+  guideOn: (() => {
+    try {
+      return localStorage.getItem('serverops-guide') !== 'off'
+    } catch {
+      return true
+    }
+  })(), // guidage (flèches) activé ?
 }))

@@ -48,60 +48,83 @@ export const SHOP = [
   { key: 'autoFirewall', icon: 'shield', color: '#e04848', name: 'Pare-feu automatique', cost: 400, desc: 'Détruit tout seul un virus toutes les 2 secondes.' },
 ]
 
+// Tutoriel : phrases courtes. « target » = bouton montré par la flèche
+// (attribut data-guide dans HUD.jsx), « tag » = le concept appris.
 export const TUTORIAL = [
   {
-    title: 'Bienvenue, admin !',
-    text: "Tu gères le datacenter de ServerOps. Les requêtes des utilisateurs (petites boules bleues) partent d'Internet, traversent le pare-feu puis le load balancer, et arrivent sur tes serveurs.",
+    title: 'Bienvenue, admin',
+    text: "Les requêtes (boules bleues) viennent d'Internet et arrivent sur tes serveurs.",
     trigger: null,
   },
   {
-    title: 'Regarde autour de toi',
-    text: 'Maintiens le clic gauche et fais glisser pour tourner la caméra. Molette = zoom.',
+    title: 'La caméra',
+    text: 'Clic gauche + glisser pour tourner. Molette pour zoomer.',
     trigger: 'camera',
   },
   {
-    title: 'Sélectionne un serveur',
-    text: 'Clique sur un rack. Ses LEDs indiquent la charge : vert = OK, orange = chargé, rouge = surchargé.',
+    title: 'Un serveur',
+    text: 'Clique sur un rack. Vert = OK, orange = chargé, rouge = saturé.',
     trigger: 'select',
   },
   {
-    title: 'Un virus arrive !',
-    text: "Les gros pics rouges sont des virus. Clique dessus pour les détruire avant qu'ils infectent un serveur.",
+    title: 'Un virus',
+    text: 'Clique sur le virus rouge avant qu\'il arrive.',
     trigger: 'virusKill',
     enter: () => spawnPacket('virus', { speed: 1.6 }),
   },
   {
-    title: 'Surchauffe !',
-    text: 'SRV-1 chauffe (fumée + tremblement). Sélectionne-le et clique sur « Refroidir » (ou touche C).',
+    title: 'Surchauffe',
+    text: 'SRV-1 chauffe. Refroidis-le.',
     trigger: 'cool',
+    target: 'cool',
+    tag: 'Surchauffe',
     enter: () => {
       const s = G.servers[0]
       if (s) {
         s.temp = 92
         G.tutHot = s.id
+        useGame.setState({ selectedId: s.id })
       }
     },
   },
   {
-    title: 'Scalabilité',
-    text: "Plus de trafic = plus de serveurs. Clique sur un emplacement vide au sol (+) ou sur « Nouveau serveur » dans la boutique.",
+    title: 'Plus de trafic',
+    text: 'Ajoute un serveur pour partager le trafic.',
     trigger: 'buy',
+    target: 'shop-server',
+    tag: 'Scalabilité horizontale',
     enter: () => {
       G.money = Math.max(G.money, 220)
     },
   },
   {
-    title: 'Attaque DDoS !',
-    text: "Une vague de virus arrive ! Appuie sur ESPACE (ou le bouton Pare-feu) pour tous les détruire d'un coup.",
+    title: 'Plus de puissance',
+    text: 'Ou rends un serveur plus puissant.',
+    trigger: 'upgrade',
+    target: 'upgrade',
+    tag: 'Scalabilité verticale',
+    enter: () => {
+      const s = G.servers[G.servers.length - 1]
+      if (s) {
+        G.money = Math.max(G.money, upgradeCost(s))
+        useGame.setState({ selectedId: s.id })
+      }
+    },
+  },
+  {
+    title: 'Attaque DDoS',
+    text: 'Plein de virus ! Lance le pare-feu.',
     trigger: 'pulse',
+    target: 'pulse',
+    tag: 'DDoS',
     enter: () => {
       G.pulseCd = 0
       for (let i = 0; i < 8; i++) setTimeout(() => G.running && G.tutorial && spawnPacket('virus', { speed: 1.4 }), i * 250)
     },
   },
   {
-    title: 'Prêt pour la production !',
-    text: 'Garde ta réputation au-dessus de 0 : chaque requête perdue ou virus qui passe la fait baisser. Survis au plus de vagues possible !',
+    title: 'À toi de jouer',
+    text: 'Garde ta réputation au-dessus de 0. Bonne chance !',
     trigger: null,
     last: true,
   },
@@ -265,8 +288,8 @@ export function startGame(tutorial = false) {
     tutStep: 0,
     paused: false,
   })
+  coachReset(G, tutorial)
   if (tutorial) enterTutStep(0)
-  else showBanner('Vague 1', 'Les premiers utilisateurs arrivent !')
   sync(true)
 }
 
@@ -312,7 +335,7 @@ export function spawnPacket(type, opts = {}) {
   const slot = target ? target.slot : 0
   const { curve, len } = curveFor(slot)
   const speed =
-    opts.speed ?? (type === 'req' ? rand(6, 8) : type === 'virus' ? 3.2 + G.wave * 0.15 : 4.5)
+    opts.speed ?? (type === 'req' ? rand(6, 8) : type === 'virus' ? Math.min(5, 3 + G.wave * 0.12) * (G.event === 'DDOS' ? 0.65 : 1) : 4.5)
   G.packets.push({
     id: G.nextId++,
     type,
@@ -335,8 +358,8 @@ function waveConfig() {
   let virus = Math.min(0.08 + w * 0.025, 0.3)
   let gold = 0.035
   if (G.event === 'DDOS') {
-    rate *= 1.5
-    virus = 0.6
+    rate *= 1.15 // DDoS plus lent : le joueur doit pouvoir cliquer
+    virus = 0.45
   } else if (G.event === 'BLACK_FRIDAY') {
     rate *= 1.9
     virus = 0.04
@@ -408,6 +431,7 @@ function arrive(p) {
       s.temp = Math.min(100, s.temp + 22 * p.hp)
     }
     loseRep(4, '🦠 Infection !', at)
+    coachEvent(G, 'infect')
     G.combo = 0
     burst(at, '#ff2244', 14, 4)
     sfx.hit()
@@ -439,7 +463,7 @@ function crash(s) {
   burst(top, '#ff8800', 40, 6, 1.2)
   G.shake = 1
   sfx.crash()
-  showBanner(`💥 ${s.name} est tombé !`, 'Clique dessus plusieurs fois pour le redémarrer', 'danger')
+  coachEvent(G, 'crash', s)
 }
 
 function nextWave() {
@@ -449,19 +473,20 @@ function nextWave() {
   G.money += bonus
   if (G.wave % 3 === 0) {
     G.event = 'DDOS'
-    showBanner(`⚠️ Vague ${G.wave} : ATTAQUE DDoS !`, 'Une nuée de virus arrive — prépare le pare-feu (ESPACE) !', 'danger')
+    showBanner('Attaque DDoS', '', 'danger')
   } else if (G.wave % 4 === 0) {
     G.event = 'BLACK_FRIDAY'
-    showBanner(`Vague ${G.wave} : BLACK FRIDAY`, 'Trafic ×2 ! Attrape les pièces dorées', 'gold')
+    showBanner('Black Friday', '', 'gold')
   } else {
     G.event = 'NORMAL'
-    showBanner(`Vague ${G.wave}`, `Bonus de vague : +${bonus}$`)
   }
   sfx.wave()
+  coachEvent(G, 'wave')
 }
 
 function gameOver() {
   G.running = false
+  coachFinish()
   const st = useGame.getState()
   const best = Math.max(st.best, G.score)
   saveBest(best)
@@ -587,6 +612,9 @@ export function update(dt) {
   }
   G.rep = Math.min(100, G.rep + 0.5 * dt)
 
+  // Conseils du coach (première partie uniquement)
+  if (!G.tutorial && !G.demo) coachUpdate(G, dt)
+
   G.syncAcc += dt
   if (G.syncAcc >= 0.1) sync(true)
 }
@@ -669,6 +697,7 @@ export function coolServer(id) {
   floater(rackTop(s), '-50 °C', '#aaddff')
   sfx.cool()
   emit('cool')
+  coachEvent(G, 'cool')
   sync()
 }
 
@@ -692,6 +721,7 @@ export function upgradeServer(id) {
   floater(rackTop(s), `Niveau ${s.level}`, '#ffd84a')
   sfx.buy()
   emit('upgrade')
+  coachEvent(G, 'upgrade', s)
   sync()
 }
 
@@ -710,6 +740,7 @@ export function rebootClick(id) {
     burst(rackTop(s), '#66ffaa', 30, 4)
     sfx.boot()
     emit('reboot')
+    coachEvent(G, 'reboot')
   }
   sync()
 }
@@ -731,6 +762,7 @@ export function buy(key, slot) {
     sfx.buy()
     useGame.setState({ selectedId: s.id })
     emit('buy')
+    coachEvent(G, 'buyServer')
   } else {
     const item = SHOP.find((i) => i.key === key)
     if (!item || G.upgrades[key]) return
@@ -738,7 +770,7 @@ export function buy(key, slot) {
     G.money -= item.cost
     G.upgrades[key] = true
     sfx.buy()
-    showBanner(`${item.name} installé`, item.desc, 'gold')
+    coachEvent(G, 'shop', key)
   }
   sync()
 }
@@ -762,5 +794,247 @@ export function pulse() {
   if (n) floater(FIREWALL.clone().setY(3), `${n} virus détruits`, '#ffaa44')
   sfx.pulse()
   emit('pulse')
+  coachEvent(G, 'pulse')
   sync()
+}
+
+/* =========================================================================
+   COACH — guidage de la PREMIÈRE vraie partie
+   -------------------------------------------------------------------------
+   Au lieu de longs textes : une flèche pointe le bon bouton de l'interface,
+   le bouton s'illumine, et une phrase courte explique quoi faire.
+   Chaque conseil = { target, text, tag }
+     target : valeur de l'attribut data-guide du bouton visé (voir HUD.jsx)
+              ou null (bulle simple en haut de l'écran)
+     text   : une phrase courte
+     tag    : le concept appris (ex. « Scalabilité horizontale »)
+   Anti-spam : un conseil à la fois, 12 s minimum entre deux.
+   Après la première partie (game over), le coach ne revient plus.
+   ========================================================================= */
+
+// Le guidage est ACTIF par défaut, à chaque partie.
+// Le joueur peut le couper avec le bouton « Guidage » en haut à droite.
+const GUIDE_KEY = 'serverops-guide'
+
+export function guideEnabled() {
+  try {
+    return localStorage.getItem(GUIDE_KEY) !== 'off'
+  } catch {
+    return true
+  }
+}
+
+export function setGuide(on) {
+  try {
+    localStorage.setItem(GUIDE_KEY, on ? 'on' : 'off')
+  } catch {
+    /* stockage indisponible : on ignore */
+  }
+  C.active = on && G.running && !G.tutorial && !G.demo
+  useGame.setState({ guideOn: on, coachTip: null })
+}
+
+export const toggleGuide = () => setGuide(!guideEnabled())
+export const disableCoach = () => setGuide(false)
+
+export function dismissTip() {
+  C.showTime = 0
+  useGame.setState({ coachTip: null })
+}
+
+// Écran d'accueil du premier jeu : le jeu attend que le joueur clique « C'est parti »
+export function closeCoachIntro() {
+  G.paused = false
+  useGame.setState({ coachIntro: false })
+}
+
+const MIN_GAP = 12
+const SHOW_FOR = 9
+
+const C = {}
+
+function coachState() {
+  return {
+    active: false,
+    gap: 4,
+    showTime: 0,
+    tip: null,
+    avgLoad: 0,
+    lostWindow: [],
+    lastLost: 0,
+    hotTime: 0,
+    infections: 0,
+    seen: {},
+    cd: {},
+    didH: false,
+    didV: false,
+    time: 0,
+  }
+}
+Object.assign(C, coachState())
+
+let introShown = false // l'écran d'accueil s'affiche une fois par chargement de page
+
+export function coachReset(G, tutorial) {
+  Object.assign(C, coachState())
+  C.active = !tutorial && !G.demo && guideEnabled()
+  const intro = C.active && !introShown
+  if (intro) {
+    introShown = true
+    G.paused = true // en pause pendant l'écran d'accueil
+  }
+  useGame.setState({ coachTip: null, coachIntro: intro, guideOn: guideEnabled() })
+}
+
+export function coachFinish() {
+  C.active = false
+  useGame.setState({ coachTip: null, coachIntro: false })
+}
+
+function show(tip, { cooldown = 40, max = 2, force = false, duration = SHOW_FOR } = {}) {
+  if (!C.active) return false
+  if ((C.seen[tip.id] || 0) >= max) return false
+  if ((C.cd[tip.id] || 0) > 0) return false
+  if (!force && (C.gap > 0 || C.showTime > 0)) return false
+  C.seen[tip.id] = (C.seen[tip.id] || 0) + 1
+  C.cd[tip.id] = cooldown
+  C.gap = MIN_GAP
+  C.showTime = duration
+  C.tip = tip
+  // Les boutons Refroidir / Améliorer / Redémarrer n'existent que si le
+  // serveur est sélectionné : on le sélectionne pour que la flèche le montre.
+  if (tip.serverId) useGame.setState({ selectedId: tip.serverId })
+  useGame.setState({ coachTip: { ...tip, uid: Math.random() } })
+  return true
+}
+
+// Le joueur a fait l'action montrée : on enlève la flèche et on félicite.
+function done(target, okTip) {
+  if (C.tip && C.showTime > 0 && C.tip.target === target) {
+    C.showTime = 0
+    C.tip = null
+    useGame.setState({ coachTip: null })
+  }
+  if (okTip) show(okTip, { cooldown: 999, max: 1, force: true, duration: 3 })
+}
+
+const hasFreeSlot = () => {
+  const used = new Set(G.servers.map((s) => s.slot))
+  return SLOTS.some((_, i) => !used.has(i))
+}
+const priceOf = (key) => SHOP.find((i) => i.key === key)?.cost ?? Infinity
+
+function scalingTip() {
+  const canH = hasFreeSlot() && G.money >= serverCost()
+  const target = G.servers
+    .filter((s) => s.status === 'ok' && s.level < MAX_LEVEL)
+    .sort((a, b) => b.load - a.load)[0]
+  const canV = target && G.money >= upgradeCost(target)
+
+  if (canH && (!canV || G.servers.length <= 3 || !C.didH)) {
+    show(
+      { id: 'scale-h', target: 'shop-server', text: 'Ajoute un serveur', tag: 'Scalabilité horizontale' },
+      { cooldown: 40, max: 3 },
+    )
+  } else if (canV) {
+    show(
+      { id: 'scale-v', target: 'upgrade', serverId: target.id, text: `Améliore ${target.name}`, tag: 'Scalabilité verticale' },
+      { cooldown: 40, max: 3 },
+    )
+  }
+}
+
+export function coachUpdate(G, dt) {
+  if (!C.active) return
+  C.time += dt
+  C.gap = Math.max(0, C.gap - dt)
+  for (const k in C.cd) C.cd[k] = Math.max(0, C.cd[k] - dt)
+  if (C.showTime > 0) {
+    C.showTime -= dt
+    if (C.showTime <= 0) {
+      C.tip = null
+      useGame.setState({ coachTip: null })
+    }
+  }
+
+  const online = G.servers.filter((s) => s.status === 'ok' && !s.maintenance)
+  const load = online.length ? online.reduce((a, s) => a + s.load, 0) / online.length : 100
+  C.avgLoad += (load - C.avgLoad) * Math.min(1, dt * 0.8)
+
+  if (G.stats.lost > C.lastLost) {
+    for (let i = C.lastLost; i < G.stats.lost; i++) C.lostWindow.push(C.time)
+    C.lastLost = G.stats.lost
+  }
+  C.lostWindow = C.lostWindow.filter((t) => C.time - t < 8)
+
+  const viruses = G.packets.filter((p) => p.alive && p.type === 'virus').length
+  const hot = G.servers.find((s) => s.status === 'ok' && s.temp > 80)
+  C.hotTime = hot ? C.hotTime + dt : 0
+
+  // 1. Beaucoup de virus
+  if (viruses >= 4 || (G.event === 'DDOS' && viruses >= 2)) {
+    if (G.pulseCd <= 0) {
+      show({ id: 'pulse', target: 'pulse', text: 'Pare-feu !', tag: G.event === 'DDOS' ? 'Attaque DDoS' : 'Pare-feu' }, { cooldown: 30, max: 3 })
+      return
+    }
+    if (!G.upgrades.autoFirewall && G.money >= priceOf('autoFirewall')) {
+      show({ id: 'autofw', target: 'shop-autoFirewall', text: 'Pare-feu automatique', tag: 'Pare-feu' }, { cooldown: 60, max: 2 })
+      return
+    }
+  }
+
+  // 2. Saturation → scalabilité
+  if (C.lostWindow.length >= 3 || (C.avgLoad > 50 && C.time > 8) || (G.wave >= 2 && G.servers.length < 4)) {
+    scalingTip()
+    if (C.showTime > 0) return
+  }
+
+  // 3. Surchauffe
+  if (C.hotTime > 1.5) {
+    if (!G.upgrades.cooling && G.money >= priceOf('cooling') && (C.seen.hot || 0) >= 1) {
+      show({ id: 'cooling', target: 'shop-cooling', text: 'Climatisation', tag: 'Climatisation' }, { cooldown: 60, max: 1 })
+    } else {
+      show({ id: 'hot', target: 'cool', serverId: hot.id, text: `Refroidis ${hot.name}`, tag: 'Surchauffe' }, { cooldown: 35, max: 3 })
+    }
+    return
+  }
+
+  // 4. Black Friday → CDN
+  if (G.event === 'BLACK_FRIDAY' && !G.upgrades.cdn && G.money >= priceOf('cdn')) {
+    show({ id: 'cdn', target: 'shop-cdn', text: 'Active le cache', tag: 'CDN' }, { cooldown: 60, max: 1 })
+    return
+  }
+
+  // 5. Charge mal répartie → load balancer
+  if (!G.upgrades.smartLB && online.length >= 3 && G.money >= priceOf('smartLB')) {
+    const loads = online.map((s) => s.load)
+    if (Math.max(...loads) - Math.min(...loads) > 55) {
+      show({ id: 'smartlb', target: 'shop-smartLB', text: 'Répartis le trafic', tag: 'Load balancer' }, { cooldown: 60, max: 1 })
+      return
+    }
+  }
+
+  // 6. Argent qui dort → se préparer
+  if (G.money >= 350 && C.time > 20) scalingTip()
+}
+
+export function coachEvent(G, name, data) {
+  if (!C.active) return
+  if (name === 'wave' && G.event === 'DDOS') {
+    show({ id: 'ddos', target: 'pulse', text: 'Pare-feu !', tag: 'DDoS' }, { cooldown: 999, max: 2, force: true })
+  } else if (name === 'crash') {
+    show({ id: 'crash', target: 'reboot', serverId: data.id, text: 'Redémarre', tag: 'Panne' }, { cooldown: 60, max: 2, force: true })
+  } else if (name === 'infect') {
+    C.infections++
+  } else if (name === 'buyServer') {
+    C.didH = true
+    done('shop-server')
+  } else if (name === 'upgrade') {
+    C.didV = true
+    done('upgrade')
+  } else if (name === 'shop') {
+    done(`shop-${data}`)
+  } else if (name === 'pulse' || name === 'cool' || name === 'reboot') {
+    done(name)
+  }
 }

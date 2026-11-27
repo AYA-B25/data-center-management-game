@@ -1,11 +1,12 @@
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { useGame } from '../game/store'
 import {
   SHOP, WAVE_LEN, PULSE_CD, COOL_CD, MAX_LEVEL, upgradeCost,
   buy, pulse, coolServer, toggleMaintenance, upgradeServer, rebootClick,
-  togglePause, openGuide,
+  togglePause, openGuide, TUTORIAL, dismissTip, toggleGuide,
 } from '../game/engine'
 import { Icon } from './Icons'
+import { CoachIntro } from './Screens'
 
 const blurAfter = (fn) => (e) => {
   e.currentTarget.blur()
@@ -73,6 +74,7 @@ function Shop({ snap }) {
           <div key={item.key}>
             {i === 1 && <div className="shop-sep">Améliorations</div>}
             <button
+              data-guide={`shop-${item.key}`}
               className={`shop-item ${owned ? 'owned' : ''} ${can ? 'can' : ''}`}
               disabled={!can}
               onClick={blurAfter(() => buy(item.key))}
@@ -139,7 +141,7 @@ function ServerPanel({ snap }) {
       {s.status === 'down' ? (
         <>
           <p className="small">Le serveur a planté. Clique vite pour le redémarrer.</p>
-          <button className="btn big danger" onClick={blurAfter(() => rebootClick(s.id))}>
+          <button data-guide="reboot" className="btn big danger" onClick={blurAfter(() => rebootClick(s.id))}>
             <Icon name="refresh" /> Redémarrer <kbd>R</kbd>
           </button>
           <div className="bar"><div style={{ width: `${s.reboot * 100}%`, background: '#7cc4ff' }} /></div>
@@ -149,7 +151,7 @@ function ServerPanel({ snap }) {
           <Meter label="Charge CPU" value={s.load} color={loadColor} />
           <Meter label="Température" value={s.temp} color={tempColor} unit="°C" />
           <div className="actions">
-            <button className="btn cool" disabled={s.coolCd > 0} onClick={blurAfter(() => coolServer(s.id))}>
+            <button data-guide="cool" className="btn cool" disabled={s.coolCd > 0} onClick={blurAfter(() => coolServer(s.id))}>
               <Icon name="snow" /> Refroidir <kbd>C</kbd>
               {s.coolCd > 0 && <span className="cd" style={{ width: `${(s.coolCd / COOL_CD) * 100}%` }} />}
             </button>
@@ -157,6 +159,7 @@ function ServerPanel({ snap }) {
               <Icon name={s.maintenance ? 'play' : 'wrench'} /> {s.maintenance ? 'Remettre en ligne' : 'Maintenance'} <kbd>M</kbd>
             </button>
             <button
+              data-guide="upgrade"
               className="btn gold"
               disabled={s.level >= MAX_LEVEL || snap.money < upgradeCost(s)}
               onClick={blurAfter(() => upgradeServer(s.id))}
@@ -173,10 +176,112 @@ function ServerPanel({ snap }) {
 function PulseButton({ snap }) {
   const ready = snap.pulseCd <= 0
   return (
-    <button className={`pulse ${ready ? 'ready' : ''}`} onClick={blurAfter(pulse)} disabled={!ready}>
+    <button data-guide="pulse" className={`pulse ${ready ? 'ready' : ''}`} onClick={blurAfter(pulse)} disabled={!ready}>
       <Icon name="shield" size={18} /> Pare-feu {ready ? 'prêt' : `${Math.ceil(snap.pulseCd)} s`} <kbd>ESPACE</kbd>
       {!ready && <span className="cd" style={{ width: `${(snap.pulseCd / PULSE_CD) * 100}%` }} />}
     </button>
+  )
+}
+
+/* ---------- Guidage : flèche + bouton illuminé + phrase courte ---------- */
+// Cherche le bouton qui porte data-guide="<target>" et suit sa position.
+function useTargetRect(target) {
+  const [rect, setRect] = useState(null)
+  useEffect(() => {
+    if (!target) {
+      setRect(null)
+      return
+    }
+    let raf
+    let last = ''
+    let scrolled = false
+    let glowing = null // le bouton visé reçoit la classe guide-glow (animation)
+    const tick = () => {
+      const el = document.querySelector(`[data-guide="${target}"]`)
+      if (el !== glowing) {
+        glowing?.classList.remove('guide-glow')
+        el?.classList.add('guide-glow')
+        glowing = el
+      }
+      const r = el?.getBoundingClientRect()
+      const ok = r && r.width > 0
+      if (ok && !scrolled) {
+        el.scrollIntoView({ block: 'nearest' })
+        scrolled = true
+      }
+      const key = ok ? `${Math.round(r.left)},${Math.round(r.top)},${Math.round(r.width)},${Math.round(r.height)}` : ''
+      if (key !== last) {
+        last = key
+        setRect(ok ? { left: r.left, top: r.top, width: r.width, height: r.height } : null)
+      }
+      raf = requestAnimationFrame(tick)
+    }
+    tick()
+    return () => {
+      cancelAnimationFrame(raf)
+      glowing?.classList.remove('guide-glow')
+    }
+  }, [target])
+  return rect
+}
+
+export function GuidePointer() {
+  const phase = useGame((s) => s.phase)
+  const tutStep = useGame((s) => s.tutStep)
+  const coachTip = useGame((s) => s.coachTip)
+  const intro = useGame((s) => s.coachIntro)
+  const guideOn = useGame((s) => s.guideOn)
+
+  // En tutoriel, le texte est dans le panneau : la flèche dit juste « ici ».
+  const st = phase === 'tutorial' ? TUTORIAL[tutStep] : null
+  const tip = st ? (st.target ? { target: st.target, text: 'Clique ici', tag: st.tag, uid: tutStep } : null) : guideOn ? coachTip : null
+  const rect = useTargetRect(tip?.target)
+  if (!tip || intro) return null
+
+  // Bulle sans cible (ex. « Bien joué ! ») : en haut, au centre
+  if (!tip.target) {
+    return (
+      <div className="guide-float" key={tip.uid}>
+        {tip.tag && <small>{tip.tag}</small>}
+        <span>{tip.text}</span>
+      </div>
+    )
+  }
+  if (!rect) return null
+
+  const cx = rect.left + rect.width / 2
+  const cy = rect.top + rect.height / 2
+  // Pare-feu : flèche sur le côté pour ne rien cacher au-dessus du bouton
+  const side =
+    tip.target === 'pulse' ? 'left'
+      : cx > window.innerWidth * 0.6 ? 'left' : cy > window.innerHeight * 0.6 ? 'top' : 'right'
+  const gap = 10
+  const pos =
+    side === 'left' ? { left: rect.left - gap, top: cy }
+      : side === 'top' ? { left: cx, top: rect.top - gap }
+        : { left: rect.left + rect.width + gap, top: cy }
+
+  return (
+    <>
+      <div
+        className="guide-ring"
+        style={{ left: rect.left - 4, top: rect.top - 4, width: rect.width + 8, height: rect.height + 8 }}
+      />
+      <div className={`guide-tip ${side}`} style={pos} key={tip.uid}>
+        <div className="guide-bubble">
+          {tip.tag && <small>{tip.tag}</small>}
+          <span>{tip.text}</span>
+          {phase !== 'tutorial' && (
+            <button className="guide-x" title="Fermer" onClick={dismissTip}>
+              <Icon name="close" size={12} />
+            </button>
+          )}
+        </div>
+        <svg className="guide-arrow" width="28" height="28" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M5 12h13M12 6l6 6-6 6" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+      </div>
+    </>
   )
 }
 
@@ -202,6 +307,7 @@ export function HUD() {
   const paused = useGame((s) => s.paused)
   const muted = useGame((s) => s.muted)
   const showGuide = useGame((s) => s.showGuide)
+  const guideOn = useGame((s) => s.guideOn)
   return (
     <>
       <TopBar snap={snap} tutorial={phase === 'tutorial'} />
@@ -212,6 +318,13 @@ export function HUD() {
         <button title="Son" onClick={blurAfter(() => useGame.setState({ muted: !muted }))}>
           <Icon name={muted ? 'mute' : 'volume'} size={18} />
         </button>
+        <button
+          className={`guide-toggle ${guideOn ? 'on' : ''}`}
+          title={guideOn ? 'Guidage activé (clique pour couper)' : 'Guidage coupé (clique pour activer)'}
+          onClick={blurAfter(toggleGuide)}
+        >
+          <Icon name="cap" size={18} />
+        </button>
         <button title="Guide (H)" onClick={blurAfter(openGuide)}>
           <Icon name="help" size={18} />
         </button>
@@ -219,6 +332,8 @@ export function HUD() {
       <Shop snap={snap} />
       <ServerPanel snap={snap} />
       <PulseButton snap={snap} />
+      <GuidePointer />
+      {phase === 'playing' && <CoachIntro />}
       {paused && !showGuide && (
         <div className="pause-screen" onClick={() => togglePause(false)}>
           <h1>Pause</h1>

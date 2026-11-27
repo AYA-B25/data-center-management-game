@@ -1,6 +1,8 @@
 import { useState } from 'react'
 import { useGame } from '../game/store'
-import { TUTORIAL, startGame, startDemo, nextTutorial, openGuide, closeGuide } from '../game/engine'
+import {
+  TUTORIAL, startGame, startDemo, nextTutorial, openGuide, closeGuide, closeCoachIntro, disableCoach,
+} from '../game/engine'
 import { Icon } from './Icons'
 
 export function Menu() {
@@ -43,6 +45,7 @@ export function Tutorial() {
           <i key={i} className={i < step ? 'done' : i === step ? 'current' : ''} />
         ))}
       </div>
+      {st.tag && <div className="tut-tag">{st.tag}</div>}
       <h3>{st.title}</h3>
       <p>{st.text}</p>
       {st.trigger ? (
@@ -57,12 +60,51 @@ export function Tutorial() {
   )
 }
 
+/* ---------- Écran d'accueil du premier jeu ---------- */
+const INTRO = [
+  ['server', 'Les requêtes arrivent sur tes serveurs.'],
+  ['shield', 'Clique sur les virus rouges.'],
+  ['arrowUp', 'Trop de trafic ? Ajoute ou améliore un serveur.'],
+]
+
+export function CoachIntro() {
+  const show = useGame((s) => s.coachIntro)
+  if (!show) return null
+  return (
+    <div className="screen modal intro">
+      <div className="intro-card">
+        <small className="intro-kicker">Premier service</small>
+        <h2>Garde le datacenter en ligne</h2>
+        <ul>
+          {INTRO.map(([icon, text]) => (
+            <li key={icon}>
+              <span className="intro-icon"><Icon name={icon} size={18} /></span>
+              {text}
+            </li>
+          ))}
+        </ul>
+        <p className="intro-note">Des flèches te montreront quoi faire.</p>
+        <button className="btn big primary" onClick={closeCoachIntro}>C'est parti</button>
+        <button
+          className="skip"
+          onClick={() => {
+            disableCoach()
+            closeCoachIntro()
+          }}
+        >
+          Jouer sans guidage
+        </button>
+      </div>
+    </div>
+  )
+}
+
 export function GameOver() {
   const snap = useGame((s) => s.snap)
   const best = useGame((s) => s.best)
   const newRecord = snap.score >= best && snap.score > 0
   const rank =
-    snap.score > 8000 ? [4, 'Architecte Cloud'] : snap.score > 4000 ? [3, 'SRE Senior'] : snap.score > 1500 ? [2, 'Admin Sys'] : [1, 'Stagiaire IT']
+    snap.score > 8000 ? [4, 'Architecte Cloud'] : snap.score > 4000 ? [3, 'Ingénieur SRE'] : snap.score > 1500 ? [2, 'Admin Sys'] : [1, 'Développeur junior']
   return (
     <div className="screen">
       <div className="menu-card gameover">
