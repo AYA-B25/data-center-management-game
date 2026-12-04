@@ -1,7 +1,10 @@
 import { useLayoutEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import { useFrame, useThree } from '@react-three/fiber'
-import { G, clickPacket } from '../game/engine'
+import { Html } from '@react-three/drei'
+import { G, clickPacket, TUTORIAL, SLOTS } from '../game/engine'
+import { useGame } from '../game/store'
+import { Hand } from '../ui/HUD'
 
 const MAX = 400
 const MAX_PARTICLES = 900
@@ -106,8 +109,8 @@ export function Packets() {
         onPointerOver={over}
         onPointerOut={out}
       >
-        <cylinderGeometry args={[0.28, 0.28, 0.07, 24]} />
-        <meshStandardMaterial color="#f5c542" emissive="#8a5a00" emissiveIntensity={0.6} metalness={0.9} roughness={0.25} />
+        <cylinderGeometry args={[0.46, 0.46, 0.11, 32]} />
+        <meshStandardMaterial color="#ffd23f" emissive="#c98a00" emissiveIntensity={1.1} metalness={0.8} roughness={0.2} toneMapped={false} />
       </instancedMesh>
     </>
   )
@@ -182,4 +185,30 @@ export function Floaters() {
     }
   })
   return null
+}
+
+/* Tutoriel : la main « Clique ici » suit l'objet 3D à cliquer
+   (pièce, virus, ou le serveur montré) */
+export function OnboardHand3D() {
+  const target = useGame((s) => (s.phase === 'tutorial' ? TUTORIAL[s.tutStep]?.target3d : null))
+  const ref = useRef()
+  useFrame(() => {
+    if (!target || !ref.current) return
+    if (target === 'rack') {
+      const s = G.servers.find((v) => v.id === G.tutRack) || G.servers[0]
+      if (s) ref.current.position.set(SLOTS[s.slot][0], 1.4, SLOTS[s.slot][1] + 0.6)
+      return
+    }
+    const type = target === 'coin' ? 'gold' : 'virus'
+    const pk = G.packets.find((q) => q.alive && q.type === type)
+    if (pk) ref.current.position.copy(pk.pos)
+  })
+  if (!target) return null
+  return (
+    <group ref={ref}>
+      <Html center zIndexRange={[19, 19]} style={{ pointerEvents: 'none' }}>
+        <Hand />
+      </Html>
+    </group>
+  )
 }

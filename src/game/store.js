@@ -41,6 +41,7 @@ export const useGame = create(() => ({
   snap: EMPTY_SNAP,
   selectedId: null,
   banner: null,
+  levelUp: null,
   showGuide: false,
   muted: false,
   silent: true, // pas de son pendant la démo du menu

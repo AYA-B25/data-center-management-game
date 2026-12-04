@@ -7,7 +7,7 @@ import { G, update, emit } from '../game/engine'
 import { useGame } from '../game/store'
 import { Datacenter } from './Datacenter'
 import { Racks } from './ServerRack'
-import { Packets, Particles, Floaters } from './Effects'
+import { Packets, Particles, Floaters, OnboardHand3D } from './Effects'
 
 // Fait avancer la simulation à chaque image
 function GameLoop() {
@@ -78,6 +78,7 @@ export default function Scene() {
           <Datacenter />
           <Racks />
           <Packets />
+          <OnboardHand3D />
           <Particles />
         </Shake>
       </Suspense>

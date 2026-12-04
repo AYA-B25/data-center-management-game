@@ -1,10 +1,10 @@
 import { Fragment, useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import { useFrame } from '@react-three/fiber'
-import { Billboard, Edges, useGLTF } from '@react-three/drei'
+import { Edges, Html, useGLTF } from '@react-three/drei'
 import { G, SLOTS, BALANCER, curveFor, selectServer } from '../game/engine'
 import { useGame } from '../game/store'
-import { Label } from './Datacenter'
+import { ServerMenu } from '../ui/HUD'
 import { RACK_URL, MODELS, normalize } from './models'
 import { ventTexture } from './textures'
 
@@ -76,8 +76,6 @@ function ServerRack({ id, slot }) {
   const front = size.z / 2
 
   const group = useRef()
-  const loadBar = useRef()
-  const tempBar = useRef()
   const beaconLight = useRef()
   const beaconDome = useRef()
   const beaconSpin = useRef()
@@ -87,19 +85,21 @@ function ServerRack({ id, slot }) {
   const tmp = useMemo(() => new THREE.Color(), [])
   const ledMat = useMemo(() => new THREE.MeshBasicMaterial({ toneMapped: false }), [])
   const stripMat = useMemo(() => new THREE.MeshBasicMaterial({ toneMapped: false }), [])
-  const loadMat = useMemo(() => new THREE.MeshBasicMaterial(), [])
-  const tempMat = useMemo(() => new THREE.MeshBasicMaterial(), [])
   const ventMat = useMemo(() => new THREE.MeshStandardMaterial({ map: ventTexture(), roughness: 0.7 }), [])
 
   const selected = useGame((s) => s.selectedId === id)
   const info = useGame((s) => {
     const v = s.snap.servers.find((q) => q.id === id)
-    if (!v) return 'ok|1|SRV|0'
+    if (!v) return 'ok|1|SRV|0|0|25'
     const st = v.status === 'down' ? 'down' : v.temp > 82 ? 'hot' : v.maintenance ? 'maint' : 'ok'
-    return `${st}|${v.level}|${v.name}|${Math.round(v.reboot * 4)}`
+    return `${st}|${v.level}|${v.name}|${Math.round(v.reboot * 4)}|${Math.round(v.load)}|${Math.round(v.temp)}`
   })
-  const [state, levelStr, name, rebootClicks] = info.split('|')
+  const [state, levelStr, name, rebootClicks, loadStr, tempStr] = info.split('|')
   const level = Number(levelStr)
+  const cpu = Number(loadStr)
+  const temp = Number(tempStr)
+  const cpuColor = cpu < 50 ? 'var(--green)' : cpu < 80 ? 'var(--yellow)' : 'var(--red)'
+  const tempColor = temp < 60 ? '#4fb3d9' : temp < 80 ? 'var(--yellow)' : 'var(--red)'
 
   useFrame((st, dt) => {
     const s = findServer(id)
@@ -145,15 +145,8 @@ function ServerRack({ id, slot }) {
     ledMat.color.copy(col).multiplyScalar(1.6 * blink)
     stripMat.color.copy(col).multiplyScalar(1.3)
 
-    // 5. Jauges
-    const l = Math.max(0.001, s.load / 100)
-    loadBar.current.scale.x = l
-    loadBar.current.position.x = -0.6 + 0.6 * l
-    loadMat.color.copy(col)
+    // 5. Température (pour la dalle d'aération)
     const tp = Math.max(0.001, (s.temp - 25) / 75)
-    tempBar.current.scale.x = tp
-    tempBar.current.position.x = -0.6 + 0.6 * tp
-    tempMat.color.copy(COOL_AIR).lerp(HOT_AIR, tp)
 
     // 6. Dalle d'aération : bleue (air froid) -> orange (air chaud)
     ventMat.color.copy(tmp.set('#ffffff')).lerp(tp > 0.5 ? HOT_AIR : COOL_AIR, 0.35 + tp * 0.5)
@@ -226,29 +219,28 @@ function ServerRack({ id, slot }) {
         <planeGeometry args={[Math.min(1.4, size.x), 0.6]} />
       </mesh>
 
-      {/* Jauges : charge (haut), température (bas) */}
-      <Billboard position={[0, size.y + 0.75, 0]}>
-        <mesh position={[0, 0.09, -0.01]}>
-          <planeGeometry args={[1.3, 0.36]} />
-          <meshBasicMaterial color="#1b2029" transparent opacity={0.85} />
-        </mesh>
-        <mesh ref={loadBar} position={[0, 0.17, 0]} material={loadMat}>
-          <planeGeometry args={[1.2, 0.09]} />
-        </mesh>
-        <mesh ref={tempBar} position={[0, 0.02, 0]} material={tempMat}>
-          <planeGeometry args={[1.2, 0.09]} />
-        </mesh>
-      </Billboard>
-
-      <Label position={[0, size.y + 1.3, 0]} className={`srv ${state}`}>
-        {state === 'down'
-          ? `${name} HS — clique ! (${rebootClicks}/4)`
-          : state === 'hot'
-            ? `${name} · chaud`
-            : state === 'maint'
-              ? `${name} · maintenance`
-              : name}
-      </Label>
+      {/* Au-dessus du serveur : nom + CPU + température */}
+      <Html center position={[0, size.y + 0.8, 0]} zIndexRange={[10, 0]}>
+        <div className={`srv-card ${state} ${selected ? 'sel' : ''}`}>
+          <div className="srv-card-name">
+            {state === 'down' ? `${name} HS — clique ! (${rebootClicks}/4)` : name}
+          </div>
+          {state !== 'down' && (
+            <>
+              <div className="srv-gauge">
+                <i>CPU</i>
+                <span className="mini"><b style={{ width: `${cpu}%`, background: cpuColor }} /></span>
+                <em style={{ color: cpuColor }}>{cpu}%</em>
+              </div>
+              <div className="srv-gauge">
+                <i>TEMP</i>
+                <span className="mini"><b style={{ width: `${Math.max(0, (temp - 25) / 75) * 100}%`, background: tempColor }} /></span>
+                <em style={{ color: tempColor }}>{temp}°C</em>
+              </div>
+            </>
+          )}
+        </div>
+      </Html>
 
       {/* Sélection : contour au sol */}
       {selected && (
@@ -290,13 +282,36 @@ function Cable({ id, slot }) {
   )
 }
 
+/* Menu du serveur sélectionné : il apparaît juste à côté de son rack
+   (à droite, ou à gauche pour les racks du côté droit de la salle). */
+function SelectedMenu() {
+  const sel = useGame((s) => s.selectedId)
+  const slot = useGame((s) => s.snap.servers.find((v) => v.id === s.selectedId)?.slot)
+  const phase = useGame((s) => s.phase)
+  if (sel == null || slot == null || (phase !== 'playing' && phase !== 'tutorial')) return null
+  const [x, z] = SLOTS[slot]
+  const side = x > 0 ? 'left' : 'right'
+  return (
+    <Html position={[x + (side === 'right' ? 0.9 : -0.9), 1.6, z]} zIndexRange={[19, 19]}>
+      <div className={`srv-menu-anchor ${side}`}>
+        <ServerMenu />
+      </div>
+    </Html>
+  )
+}
+
 export function Racks() {
   const key = useGame((s) => s.snap.servers.map((v) => `${v.id}:${v.slot}`).join('|'))
   const list = key ? key.split('|').map((k) => k.split(':').map(Number)) : []
-  return list.map(([id, slot]) => (
-    <Fragment key={id}>
-      <ServerRack id={id} slot={slot} />
-      <Cable id={id} slot={slot} />
-    </Fragment>
-  ))
+  return (
+    <>
+      {list.map(([id, slot]) => (
+        <Fragment key={id}>
+          <ServerRack id={id} slot={slot} />
+          <Cable id={id} slot={slot} />
+        </Fragment>
+      ))}
+      <SelectedMenu />
+    </>
+  )
 }

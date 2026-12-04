@@ -9,10 +9,17 @@ import { sfx } from './sound'
    lit un "snapshot" synchronisé dans le store zustand.
    ========================================================================= */
 
-export const WAVE_LEN = 25
+export const WAVE_LEN = 45 // durée d'un niveau (s)
+export const LEVEL_BREAK = 3 // pause entre deux niveaux (s), avec « Niveau N » affiché
 export const PULSE_CD = 12
 export const COOL_CD = 4
 export const MAX_LEVEL = 3
+
+// Économie : le budget = les pièces (coins) ramassées.
+// Les requêtes et les virus ne donnent plus d'argent, seulement des points.
+export const COIN_CLICK = 12 // pièce cliquée
+export const COIN_AUTO = 3 // pièce non ramassée, récupérée par le serveur
+export const levelBonus = (wave) => 15 + wave * 5 // $ offerts au passage de niveau
 
 // Emplacements des racks [x, z] (2 rangées de 4)
 export const SLOTS = [
@@ -41,94 +48,140 @@ export function curveFor(slot) {
 }
 
 export const SHOP = [
-  { key: 'server', icon: 'server', color: '#2f7de1', name: 'Nouveau serveur', desc: 'Scalabilité horizontale : plus de serveurs = plus de capacité.' },
-  { key: 'smartLB', icon: 'route', color: '#3bb273', name: 'Load balancer intelligent', cost: 250, desc: 'Chaque requête va au serveur le moins chargé.' },
-  { key: 'cooling', icon: 'snow', color: '#4fb3d9', name: 'Climatisation', cost: 200, desc: 'Les serveurs refroidissent 2× plus vite.' },
-  { key: 'cdn', icon: 'bolt', color: '#f2c230', name: 'Cache CDN', cost: 300, desc: '30 % des requêtes sont servies par le cache, sans charger les serveurs.' },
-  { key: 'autoFirewall', icon: 'shield', color: '#e04848', name: 'Pare-feu automatique', cost: 400, desc: 'Détruit tout seul un virus toutes les 2 secondes.' },
+  { key: 'server', icon: 'server', color: '#2f7de1', name: 'Serveur', desc: 'Scalabilité horizontale : plus de serveurs = plus de capacité.' },
+  { key: 'smartLB', icon: 'route', color: '#3bb273', name: 'Load balancer', cost: 350, desc: 'Chaque requête va au serveur le moins chargé.' },
+  { key: 'cooling', icon: 'snow', color: '#4fb3d9', name: 'Climatisation', cost: 150, desc: 'Les serveurs refroidissent 2× plus vite.' },
+  { key: 'cdn', icon: 'bolt', color: '#f2c230', name: 'Cache', cost: 550, desc: '30 % des requêtes sont servies par le cache, sans charger les serveurs.' },
+  { key: 'autoFirewall', icon: 'shield', color: '#e04848', name: 'Pare-feu', cost: 800, desc: 'Détruit tout seul un virus toutes les 2 secondes.' },
 ]
 
-// Tutoriel : phrases courtes. « target » = bouton montré par la flèche
-// (attribut data-guide dans HUD.jsx), « tag » = le concept appris.
+/* =========================================================================
+   TUTORIEL = SIMULATION GUIDÉE (~2 min)
+   Une main montre où cliquer, une phrase courte en haut dit quoi faire.
+   text     : la phrase (courte)
+   target   : bouton de l'interface (attribut data-guide)
+   target3d : objet de la scène — 'coin' | 'virus' | 'rack'
+   trigger  : action qui valide l'étape (voir emit()) ; sans trigger = bouton
+   ========================================================================= */
+const ensureMoney = (n) => {
+  G.money = Math.max(G.money, n)
+}
+const selectFirst = (hot) => {
+  const s = G.servers[0]
+  if (!s) return
+  if (s.status === 'down') s.status = 'ok'
+  if (hot) {
+    s.temp = 92
+    G.tutHot = s.id
+  }
+  useGame.setState({ selectedId: s.id })
+}
+
 export const TUTORIAL = [
+  { icon: 'server', text: 'Voici ton datacenter. Les requêtes bleues arrivent sur tes serveurs.', trigger: null },
   {
-    title: 'Bienvenue, admin',
-    text: "Les requêtes (boules bleues) viennent d'Internet et arrivent sur tes serveurs.",
-    trigger: null,
+    icon: 'coin',
+    text: 'Ramasse la pièce : c’est ton budget',
+    target3d: 'coin',
+    trigger: 'coin',
+    enter: () => spawnPacket('gold', { speed: 1.2 }),
   },
   {
-    title: 'La caméra',
-    text: 'Clic gauche + glisser pour tourner. Molette pour zoomer.',
-    trigger: 'camera',
-  },
-  {
-    title: 'Un serveur',
-    text: 'Clique sur un rack. Vert = OK, orange = chargé, rouge = saturé.',
+    icon: 'pointer',
+    text: 'Clique sur un serveur',
+    target3d: 'rack',
     trigger: 'select',
-  },
-  {
-    title: 'Un virus',
-    text: 'Clique sur le virus rouge avant qu\'il arrive.',
-    trigger: 'virusKill',
-    enter: () => spawnPacket('virus', { speed: 1.6 }),
-  },
-  {
-    title: 'Surchauffe',
-    text: 'SRV-1 chauffe. Refroidis-le.',
-    trigger: 'cool',
-    target: 'cool',
-    tag: 'Surchauffe',
     enter: () => {
-      const s = G.servers[0]
-      if (s) {
-        s.temp = 92
-        G.tutHot = s.id
-        useGame.setState({ selectedId: s.id })
-      }
+      G.tutRack = G.servers[0]?.id
     },
   },
+  { icon: 'snow', text: 'Il chauffe ! Refroidis-le', target: 'cool', trigger: 'cool', enter: () => selectFirst(true) },
   {
-    title: 'Plus de trafic',
-    text: 'Ajoute un serveur pour partager le trafic.',
-    trigger: 'buy',
-    target: 'shop-server',
-    tag: 'Scalabilité horizontale',
-    enter: () => {
-      G.money = Math.max(G.money, 220)
-    },
-  },
-  {
-    title: 'Plus de puissance',
-    text: 'Ou rends un serveur plus puissant.',
-    trigger: 'upgrade',
+    icon: 'arrowUp',
+    text: 'Rends-le plus puissant',
     target: 'upgrade',
-    tag: 'Scalabilité verticale',
+    trigger: 'upgrade',
     enter: () => {
-      const s = G.servers[G.servers.length - 1]
-      if (s) {
-        G.money = Math.max(G.money, upgradeCost(s))
-        useGame.setState({ selectedId: s.id })
-      }
+      selectFirst(false)
+      const s = G.servers[0]
+      if (s) ensureMoney(upgradeCost(s))
     },
   },
+  { icon: 'close', text: 'Ferme le menu pour reprendre', target: 'srv-close', trigger: 'close' },
   {
-    title: 'Attaque DDoS',
-    text: 'Plein de virus ! Lance le pare-feu.',
-    trigger: 'pulse',
+    icon: 'server',
+    text: 'Maintenant, ajoute un serveur',
+    target: 'shop-server',
+    trigger: 'buy',
+    enter: () => ensureMoney(serverCost()),
+  },
+  { icon: 'close', text: 'Ferme le menu', target: 'srv-close', trigger: 'close' },
+  {
+    icon: 'shield',
+    text: 'Un virus ! Clique dessus',
+    target3d: 'virus',
+    trigger: 'virusKill',
+    enter: () => spawnPacket('virus', { speed: 1.4 }),
+  },
+  {
+    icon: 'shield',
+    text: 'Plein de virus : lance le pare-feu',
     target: 'pulse',
-    tag: 'DDoS',
+    trigger: 'pulse',
     enter: () => {
       G.pulseCd = 0
-      for (let i = 0; i < 8; i++) setTimeout(() => G.running && G.tutorial && spawnPacket('virus', { speed: 1.4 }), i * 250)
+      for (let i = 0; i < 6; i++) setTimeout(() => G.running && G.tutorial && spawnPacket('virus', { speed: 1.3 }), i * 250)
     },
   },
   {
-    title: 'À toi de jouer',
-    text: 'Garde ta réputation au-dessus de 0. Bonne chance !',
-    trigger: null,
-    last: true,
+    icon: 'route',
+    text: 'Répartis le trafic entre tes serveurs',
+    target: 'shop-smartLB',
+    trigger: 'shop',
+    enter: () => ensureMoney(SHOP.find((i) => i.key === 'smartLB').cost),
   },
+  {
+    icon: 'refresh',
+    text: 'Panne ! Clique vite sur le serveur pour le redémarrer',
+    target3d: 'rack',
+    trigger: 'reboot',
+    enter: () => {
+      const s = G.servers[0]
+      if (!s) return
+      useGame.setState({ selectedId: null })
+      s.status = 'down'
+      s.reboot = 0
+      G.tutRack = s.id
+      burst(rackTop(s), '#ff8800', 40, 6, 1.2)
+      G.shake = 1
+      sfx.crash()
+    },
+  },
+  { icon: 'heart', text: 'Bravo ! Garde ta réputation au-dessus de 0.', trigger: null, last: true },
 ]
+
+const TUTO_KEY = 'serverops-tuto-done'
+export function tutorialDone() {
+  try {
+    return localStorage.getItem(TUTO_KEY) === '1'
+  } catch {
+    return true
+  }
+}
+function markTutorialDone() {
+  try {
+    localStorage.setItem(TUTO_KEY, '1')
+  } catch {
+    /* stockage indisponible : on ignore */
+  }
+}
+// Bouton « Jouer » : la toute première fois, on passe par la simulation guidée
+export const play = () => startGame(!tutorialDone())
+// Fin ou « Passer » : on lance la vraie partie
+export function skipTutorial() {
+  markTutorialDone()
+  startGame(false)
+}
 
 function fresh() {
   return {
@@ -139,11 +192,14 @@ function fresh() {
     demo: false,
     tutStep: 0,
     tutHot: null,
+    tutRack: null, // serveur montré par la main pendant le tutoriel
+    levelBreak: 0, // pause entre deux niveaux
     time: 0,
     money: 150,
     rep: 100,
     score: 0,
     combo: 0,
+    levelScoreStart: 0,
     wave: 1,
     waveTime: WAVE_LEN,
     spawnAcc: 0,
@@ -167,6 +223,16 @@ function fresh() {
 }
 
 export const G = fresh()
+
+// Fermeture du menu d'un serveur (bouton ✕, Échap…) : étape du guidage
+useGame.subscribe((st, prev) => {
+  if (prev.selectedId != null && st.selectedId == null) {
+    emit('close')
+    // menu fermé trop tôt (étape Refroidir / Améliorer) : on le rouvre
+    const t = G.tutorial && TUTORIAL[G.tutStep]?.trigger
+    if (t === 'cool' || t === 'upgrade') setTimeout(() => TUTORIAL[G.tutStep]?.enter?.(), 0)
+  }
+})
 
 /* ----------------------------- Utilitaires ----------------------------- */
 
@@ -217,9 +283,9 @@ function loseRep(n, msg, pos) {
 }
 
 export function serverCost() {
-  return Math.round(120 * Math.pow(1.45, Math.max(0, G.servers.length - 2)))
+  return Math.round(180 * Math.pow(1.5, Math.max(0, G.servers.length - 2)))
 }
-export const upgradeCost = (s) => 90 * s.level
+export const upgradeCost = (s) => 100 * s.level
 export const shopCost = (key) => (key === 'server' ? serverCost() : SHOP.find((i) => i.key === key).cost)
 
 /* ------------------------------ Tutoriel ------------------------------- */
@@ -242,7 +308,7 @@ export function emit(name) {
 
 export function nextTutorial() {
   const st = TUTORIAL[G.tutStep]
-  if (st?.last) startGame(false)
+  if (st?.last) skipTutorial()
   else if (st && !st.trigger) enterTutStep(G.tutStep + 1)
 }
 
@@ -272,7 +338,7 @@ export function startDemo() {
   G.demo = true
   for (let i = 0; i < 4; i++) addServer(i)
   G.upgrades.smartLB = true
-  useGame.setState({ phase: 'menu', silent: true, selectedId: null, paused: false, banner: null })
+  useGame.setState({ phase: 'menu', silent: true, selectedId: null, paused: false, banner: null, levelUp: null })
   sync(true)
 }
 
@@ -288,6 +354,7 @@ export function startGame(tutorial = false) {
     selectedId: null,
     tutStep: 0,
     paused: false,
+    levelUp: null,
   })
   coachReset(G, tutorial)
   if (tutorial) enterTutStep(0)
@@ -365,7 +432,7 @@ function waveConfig() {
   const w = G.wave
   let rate = 1.3 + w * 0.45
   let virus = Math.min(0.08 + w * 0.025, 0.3)
-  let gold = 0.035
+  let gold = 0.1 // pièces : seule source de budget
   if (G.event === 'DDOS') {
     rate *= 1.15 // DDoS plus lent : le joueur doit pouvoir cliquer
     virus = 0.45
@@ -374,7 +441,7 @@ function waveConfig() {
     // il doit ajouter un serveur, améliorer ou installer le load balancer.
     rate = Math.max(rate * 1.9, G.bfRate)
     virus = 0.04
-    gold = 0.09
+    gold = 0.16
   }
   return { rate, virus, gold }
 }
@@ -382,7 +449,6 @@ function waveConfig() {
 function atBalancer(p) {
   if (p.type === 'req' && G.upgrades.cdn && Math.random() < 0.3) {
     p.alive = false
-    G.money += 3
     G.score += 5
     G.stats.served++
     burst(p.pos, '#ffd84a', 5, 2)
@@ -428,12 +494,10 @@ function arrive(p) {
     G.combo++
     const m = mult()
     G.score += Math.round(10 * m)
-    G.money += 4
     G.stats.served++
     burst(at, '#33ffcc', 3, 1.5, 0.5)
     sfx.deliver()
     if (G.combo % 25 === 0) {
-      floater(at, `COMBO x${m} !`, '#ffd84a')
       sfx.combo()
     }
   } else if (p.type === 'virus') {
@@ -448,18 +512,17 @@ function arrive(p) {
     sfx.hit()
     G.shake = Math.max(G.shake, 0.4)
   } else if (p.type === 'gold') {
-    G.money += 15
-    floater(at, '+15$', '#ffd84a')
+    G.money += COIN_AUTO
+    floater(at, `+${COIN_AUTO} $`, '#ffd84a')
   }
 }
 
 function killVirus(p, auto = false) {
   p.alive = false
   G.score += auto ? 10 : 25
-  G.money += 3
   G.stats.viruses++
   burst(p.pos, '#ff2244', 20, 5)
-  floater(p.pos, auto ? 'Bloqué' : '+25', '#ff8899')
+  floater(p.pos, auto ? 'Bloqué' : 'Détruit !', '#ff8899')
   sfx.kill()
   if (!auto) emit('virusKill')
 }
@@ -478,19 +541,29 @@ function crash(s) {
 }
 
 function nextWave() {
+  const from = G.wave
+  const levelScore = G.score - G.levelScoreStart
   G.wave++
   G.waveTime = WAVE_LEN
-  const bonus = 30 + G.wave * 10
+  G.levelBreak = LEVEL_BREAK
+  const bonus = levelBonus(G.wave)
   G.money += bonus
+  G.levelScoreStart = G.score
   if (G.wave % 3 === 0) {
     G.event = 'DDOS'
-    showBanner('Attaque DDoS', '', 'danger')
   } else if (G.wave % 4 === 0) {
     G.event = 'BLACK_FRIDAY'
     G.bfRate = capacity() * 1.4
-    showBanner('Black Friday', '', 'gold')
   } else {
     G.event = 'NORMAL'
+  }
+  // Pluie de pièces pour fêter le nouveau niveau
+  for (let i = 0; i < 4; i++) setTimeout(() => G.running && !G.demo && spawnPacket('gold'), LEVEL_BREAK * 1000 + 300 + i * 350)
+  // Grand écran « Niveau X → Niveau Y » (voir LevelUp dans HUD.jsx)
+  if (!G.demo) {
+    useGame.setState({
+      levelUp: { from, to: G.wave, bonus, levelScore, score: G.score, event: G.event, id: Math.random() },
+    })
   }
   sfx.wave()
   coachEvent(G, 'wave')
@@ -509,9 +582,37 @@ function gameOver() {
 
 /* ----------------------------- Boucle -------------------------------- */
 
+// Menu d'un serveur ouvert = jeu figé (le joueur règle tranquillement).
+// Seuls les effets visuels (particules, textes) continuent de bouger.
+export const menuOpen = () => !G.demo && useGame.getState().selectedId != null
+
+function updateEffects(dt) {
+  for (const p of G.particles) {
+    p.life -= dt
+    p.v.y += p.g * dt
+    p.v.multiplyScalar(Math.max(0, 1 - p.drag * dt))
+    p.p.addScaledVector(p.v, dt)
+    if (p.p.y < 0.05 && p.g < 0) {
+      p.p.y = 0.05
+      p.v.y *= -0.4
+    }
+  }
+  G.particles = G.particles.filter((p) => p.life > 0)
+  for (const f of G.floaters) f.life -= dt
+  G.floaters = G.floaters.filter((f) => f.life > 0)
+}
+
 export function update(dt) {
   if (!G.running || G.paused) return
   dt = Math.min(dt, 0.05)
+  if (G.levelBreak > 0 && !menuOpen()) G.levelBreak = Math.max(0, G.levelBreak - dt)
+  if (menuOpen() || G.levelBreak > 0) {
+    updateEffects(dt)
+    G.shake = Math.max(0, G.shake - dt * 2.5)
+    G.syncAcc += dt
+    if (G.syncAcc >= 0.1) sync(true)
+    return
+  }
   G.time += dt
 
   if (!G.tutorial && !G.demo) {
@@ -521,8 +622,8 @@ export function update(dt) {
 
   // Génération des paquets
   let cfg
-  if (G.tutorial) cfg = { rate: 0.9, virus: 0, gold: 0.02 }
-  else if (G.demo) cfg = { rate: 2.6, virus: 0.12, gold: 0.03 }
+  if (G.tutorial) cfg = { rate: 0.8, virus: 0, gold: 0 } // calme pendant le tutoriel
+  else if (G.demo) cfg = { rate: 2.6, virus: 0.12, gold: 0.1 }
   else cfg = waveConfig()
   G.spawnAcc += cfg.rate * dt
   while (G.spawnAcc >= 1) {
@@ -530,8 +631,11 @@ export function update(dt) {
     const r = Math.random()
     spawnPacket(r < cfg.virus ? 'virus' : r < cfg.virus + cfg.gold ? 'gold' : 'req')
   }
-  if (G.tutorial && TUTORIAL[G.tutStep]?.trigger === 'virusKill' && !G.packets.some((p) => p.alive && p.type === 'virus')) {
-    spawnPacket('virus', { speed: 1.6 })
+  // Tutoriel : la pièce / le virus à cliquer est passé sans clic → on en relance un
+  if (G.tutorial) {
+    const t3 = TUTORIAL[G.tutStep]?.target3d
+    if (t3 === 'coin' && !G.packets.some((p) => p.alive && p.type === 'gold')) spawnPacket('gold', { speed: 1.2 })
+    if (t3 === 'virus' && !G.packets.some((p) => p.alive && p.type === 'virus')) spawnPacket('virus', { speed: 1.4 })
   }
 
   // Déplacement des paquets
@@ -600,21 +704,8 @@ export function update(dt) {
     }
   }
 
-  // Particules
-  for (const p of G.particles) {
-    p.life -= dt
-    p.v.y += p.g * dt
-    p.v.multiplyScalar(Math.max(0, 1 - p.drag * dt))
-    p.p.addScaledVector(p.v, dt)
-    if (p.p.y < 0.05 && p.g < 0) {
-      p.p.y = 0.05
-      p.v.y *= -0.4
-    }
-  }
-  G.particles = G.particles.filter((p) => p.life > 0)
-
-  for (const f of G.floaters) f.life -= dt
-  G.floaters = G.floaters.filter((f) => f.life > 0)
+  // Particules et textes flottants
+  updateEffects(dt)
 
   G.pulseCd = Math.max(0, G.pulseCd - dt)
   G.shake = Math.max(0, G.shake - dt * 2.5)
@@ -668,11 +759,12 @@ export function clickPacket(id) {
     if (p.hp <= 0) killVirus(p)
   } else if (p.type === 'gold') {
     p.alive = false
-    G.money += 40
+    G.money += COIN_CLICK
     G.score += 50
     burst(p.pos, '#ffd84a', 24, 5)
-    floater(p.pos, '+40 $', '#ffd84a')
+    floater(p.pos, `+${COIN_CLICK} $`, '#ffd84a')
     sfx.gold()
+    emit('coin')
   }
   sync()
 }
@@ -782,6 +874,7 @@ export function buy(key, slot) {
     G.money -= item.cost
     G.upgrades[key] = true
     sfx.buy()
+    emit('shop')
     coachEvent(G, 'shop', key)
   }
   sync()
@@ -885,17 +978,10 @@ function coachState() {
 }
 Object.assign(C, coachState())
 
-let introShown = false // l'écran d'accueil s'affiche une fois par chargement de page
-
 export function coachReset(G, tutorial) {
   Object.assign(C, coachState())
   C.active = !tutorial && !G.demo && guideEnabled()
-  const intro = C.active && !introShown
-  if (intro) {
-    introShown = true
-    G.paused = true // en pause pendant l'écran d'accueil
-  }
-  useGame.setState({ coachTip: null, coachIntro: intro, guideOn: guideEnabled() })
+  useGame.setState({ coachTip: null, coachIntro: false, guideOn: guideEnabled() })
 }
 
 export function coachFinish() {
@@ -990,7 +1076,7 @@ export function coachUpdate(G, dt) {
       return
     }
     if (!G.upgrades.autoFirewall && G.money >= priceOf('autoFirewall')) {
-      show({ id: 'autofw', target: 'shop-autoFirewall', text: 'Pare-feu automatique', tag: 'Pare-feu' }, { cooldown: 60, max: 2 })
+      show({ id: 'autofw', target: 'shop-autoFirewall', text: 'Achète le pare-feu', tag: 'Pare-feu' }, { cooldown: 60, max: 2 })
       return
     }
   }

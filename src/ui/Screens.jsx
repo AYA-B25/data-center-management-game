@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useGame } from '../game/store'
 import {
-  TUTORIAL, startGame, startDemo, nextTutorial, openGuide, closeGuide, closeCoachIntro, disableCoach,
+  TUTORIAL, startGame, startDemo, nextTutorial, skipTutorial, play, openGuide, closeGuide, closeCoachIntro, disableCoach,
 } from '../game/engine'
 import { Icon } from './Icons'
 
@@ -18,7 +18,7 @@ export function Menu() {
           Tu es l'admin du datacenter DC-01. Garde les serveurs en ligne, repousse les virus et survis au Black Friday.
         </p>
         <div className="menu-buttons">
-          <button className="btn big primary" onClick={() => startGame(false)}><Icon name="play" /> Jouer</button>
+          <button className="btn big primary" onClick={play}><Icon name="play" /> Jouer</button>
           <button className="btn big" onClick={() => startGame(true)}><Icon name="cap" /> Tutoriel <small>(recommandé)</small></button>
           <button className="btn big" onClick={() => openGuide()}><Icon name="book" /> Guide du joueur</button>
         </div>
@@ -33,28 +33,33 @@ export function Menu() {
   )
 }
 
+/* ---------- Tutoriel : bandeau en haut, une phrase courte par étape ----------
+   La main « Clique ici » montre l'endroit (HUD.jsx / Effects.jsx). */
 export function Tutorial() {
   const step = useGame((s) => s.tutStep)
   const st = TUTORIAL[step]
   if (!st) return null
   return (
-    <div className="panel tutorial" key={step}>
-      <div className="tut-progress">
+    <div className="tuto" key={step}>
+      <div className="tuto-dots">
         {TUTORIAL.map((_, i) => (
           <i key={i} className={i < step ? 'done' : i === step ? 'current' : ''} />
         ))}
       </div>
-      {st.tag && <div className="tut-tag">{st.tag}</div>}
-      <h3>{st.title}</h3>
-      <p>{st.text}</p>
-      {st.trigger ? (
-        <div className="waiting">À toi de jouer…</div>
-      ) : (
-        <button className="btn primary" onClick={nextTutorial}>
-          {st.last ? 'Lancer la vraie partie' : 'Suivant →'}
+      <div className="tuto-main">
+        <span className="tuto-icon"><Icon name={st.icon || 'pointer'} size={22} /></span>
+        <p>{st.text}</p>
+      </div>
+      {st.last ? (
+        <button className="btn big primary tuto-play" onClick={skipTutorial}>
+          <Icon name="play" /> Passer à jouer
         </button>
+      ) : !st.trigger ? (
+        <button className="btn primary" onClick={nextTutorial}>Suivant →</button>
+      ) : null}
+      {!st.last && (
+        <button className="tuto-skip" onClick={skipTutorial}>Passer le tutoriel</button>
       )}
-      <button className="skip" onClick={() => startGame(false)}>Passer le tutoriel</button>
     </div>
   )
 }
@@ -157,10 +162,10 @@ const TABS = {
   ),
   Légende: (
     <ul className="legend-list">
-      <li><i className="dot blue" /> <b>Capsule bleue</b> : requête d'un utilisateur. Arrive sur un serveur = +4 $ et des points.</li>
+      <li><i className="dot blue" /> <b>Capsule bleue</b> : requête d'un utilisateur. Arrive sur un serveur = des points (pas d'argent).</li>
       <li><i className="dot red" /> <b>Mine rouge à pics</b> : virus. S'il touche un serveur : surchauffe + perte de réputation.</li>
       <li><i className="dot purple" /> <b>Mine violette</b> : ransomware (vague 5+), il faut 2 clics.</li>
-      <li><i className="dot gold" /> <b>Pièce dorée</b> : bonus. Clique dessus pour +40 $.</li>
+      <li><i className="dot gold" /> <b>Pièce dorée ($)</b> : c'est ton budget ! Clique dessus pour +12 $ (sinon +3 $).</li>
       <li><b>LEDs vertes → orange → rouges</b> : charge du serveur.</li>
       <li><b>Barre du haut</b> au-dessus d'un rack = charge, <b>barre du bas</b> = température.</li>
       <li><b>Fumée + tremblement</b> : surchauffe, le serveur va planter à 100 °C !</li>
@@ -184,7 +189,7 @@ const TABS = {
       <li>Le Load balancer intelligent est souvent le meilleur premier achat.</li>
       <li>Un serveur à 80 °C ? Refroidis-le (touche C).</li>
       <li>Black Friday : le trafic dépasse ta capacité. Ajoute un serveur, améliore-les ou installe le load balancer intelligent.</li>
-      <li>Les paquets dorés valent 40 $ : pendant le Black Friday, ramasse-les tous !</li>
+      <li>Le budget vient uniquement des pièces : ramasse-les toutes, surtout pendant le Black Friday !</li>
       <li>Toutes les 25 requêtes sans perte, ton multiplicateur de combo augmente (jusqu'à ×3).</li>
       <li>Un serveur HS se redémarre en 4 clics rapides.</li>
     </ul>
